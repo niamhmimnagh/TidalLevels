@@ -9,8 +9,8 @@ library(dplyr)
 library(here)
 
 ## Settings
-gpkg_file <- here::here("outputs", "gis", "MI_OPW_tidal_analysis_v2.gpkg")
-out_dir <- here::here("outputs", "gis", "rasters")
+gpkg_file <- here::here("outputs", "gis", "MI_OPW_tidal_analysis.gpkg")
+out_dir <- here::here("Documents", "Sea Level Analysis", "OPW copy 2","outputs", "gis", "rasters")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
 const_levels <- c("HAT", "MHWS", "MHWN", "MSL", "MLWN", "MLWS", "LAT")
@@ -123,8 +123,14 @@ for (const in const_levels) {
       r_itm,
       out_file,
       overwrite = TRUE,
-      gdal = c("COMPRESS=DEFLATE", "TILED=YES"),
-      datatype = "FLT4S"
+      datatype = "FLT4S",
+      gdal = c(
+        "COMPRESS=ZSTD",
+        "ZSTD_LEVEL=19",
+        "PREDICTOR=3",
+        "TILED=YES",
+        "BIGTIFF=IF_SAFER"
+      )
     )
     
     cat("  Saved:", basename(out_file), "\n")

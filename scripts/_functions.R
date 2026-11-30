@@ -1,4 +1,4 @@
-##------------------------------------------------------------------------------
+
 fit_th <- function(x, dto, pred = TRUE, dtime_pred = NULL,
                    t1 = NULL, t2 = NULL, ...) {
     m <- ftide(x = x, dto = dto, ...)
@@ -27,7 +27,7 @@ fit_th <- function(x, dto, pred = TRUE, dtime_pred = NULL,
     return(m)
 }
 
-##------------------------------------------------------------------------------
+
 seq_win <- function(x, k, step = k, complete_only = TRUE) {
     stopifnot(is.numeric(x), length(k) == 1L, k >= 1L)
     x <- sort(unique(as.integer(x)))
@@ -42,7 +42,7 @@ seq_win <- function(x, k, step = k, complete_only = TRUE) {
     res
 }
 
-##------------------------------------------------------------------------------
+
 ##' @title General summary of a model diagnostics
 ##'
 ##' @description This function returns a data frame with the main diagnostics of
@@ -88,7 +88,7 @@ mod_summary <- function(mod, y, idx, fun = sum, na.rm = TRUE, KIS = TRUE) {
   return(res)
 }
 
-##------------------------------------------------------------------------------
+
 ##' @title Marginal posterior distributions of the parameters
 ##'
 ##' @description This function extracts the marginal posterior
@@ -231,7 +231,7 @@ plot.res_marg <- function(x, ...) {
     ## UseMethod("plot")
 }
 
-##------------------------------------------------------------------------------
+
 ##' @title Get fit and residuals from INLA model
 ##'
 ##' @description Get fit and residuals from INLA model for a given
@@ -287,7 +287,7 @@ get_fit_res <- function(mod, y, idat, fun = NULL, std = TRUE){
     return(out)
 }
 
-##------------------------------------------------------------------------------
+
 ##' @title Generate all combinations of INLA model formulas
 ##'
 ##' @description This function generates all sensible combinations of INLA model
@@ -551,7 +551,7 @@ gen_barrier_model_formulas_DONT <- function(
     return(form_list)
 }
 
-##------------------------------------------------------------------------------
+
 gen_barrier_model_formulas <- function() {
     fms <- list(
         m0 = list(form = y ~ -1 + m,
@@ -580,7 +580,7 @@ gen_barrier_model_formulas <- function() {
     return(fms)
 }
 
-##------------------------------------------------------------------------------
+
 ## Functions to use on tabsets
 
 mod_summ <- function(mod, data) {
@@ -1078,7 +1078,7 @@ mod_summ_st <- function(mod, data, idat) {
     summ
 }
 
-##------------------------------------------------------------------------------
+
 get_marginals_st <- function(mod) {
     n_fixed <- length(mod$marginals.fixed)
     names_fixed <- names(mod$marginals.fixed)
@@ -1482,7 +1482,7 @@ small_legend <- function(
 
 
 
-##------------------------------------------------------------------------------
+
 ##' @title Calculate Lowest and Highest Astronomical Tide
 ##'
 ##' @description Calculates Lowest Astronomical Tide (LAT) and Highest
@@ -2040,28 +2040,26 @@ show_temporal_results <- function(
   invisible(NULL)
 }
 
-##------------------------------------------------------------------------------
-## Create spatial prediction plot only when it does not already exist
 
-save_pred_plot <- function(const, fill_var) {
-  
+## Create spatial prediction plot only when it does not already exist
+save_pred_plot <- function(const, fill_var, overwrite = FALSE) {
   fl <- here::here("figs", sprintf("pred-%s-%s.png", fill_var, const))
   
-  if (!file.exists(fl)) {
-    
+  if (!file.exists(fl) || overwrite) {
     cat(sprintf("Creating prediction plot: %s\n", fl))
     
     plot_data <- df_pred[[const]]
-  
     
-    p <- plot_pred_maps(plot_data, fill_var = fill_var) +
-      small_legend()
+    if (is.null(plot_data)) {
+      stop("No prediction data available for: ", const)
+    }
+    
+    p <- plot_pred_maps(plot_data, fill_var = fill_var) + small_legend()
     
     ggsave(fl, plot = p, width = 12, height = 12, dpi = 100)
     
   } else {
-    
-    cat(sprintf("Prediction plot already exists, using: %s\n", fl))
+    cat(sprintf("Using existing prediction plot: %s\n", fl))
   }
   
   fl

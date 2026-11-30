@@ -29,10 +29,11 @@
 ##   - corrected Ireland barrier:
 ##       data/spatial/ireland_new_barrier.gpkg
 ##
-##   - explicit Shannon Estuary water polygon:
+##   - Shannon, Lee and Suir estuary water polygons:
 ##       data/spatial/shannon_estuary.gpkg
 ##
 ##   - general 2-km prediction grid over the marine domain
+##   - revised HAT/MHWS/LAT full prediction models and exact INLA quantiles
 ##
 ##
 ## Output:
@@ -53,6 +54,9 @@ library(stExtremes)
 library(here)
 itmproj <- st_crs(2157)
 source(here::here("scripts", "_functions.R"))
+
+revised_features <- c("HAT", "MHWS", "LAT")
+revised_sd_expected <- c(HAT = 0.218, MHWS = 0.225, LAT = 0.220)
 
 
 ## =============================================================================
@@ -312,13 +316,20 @@ data(area, package = "stExtremes")
 
 barrier <- st_read(here::here("data", "spatial", "ireland_new_barrier.gpkg"), quiet = TRUE)
 shannon <- st_read(here::here("data", "spatial", "shannon_estuary.gpkg"), quiet = TRUE)
+lee <- st_read(here::here("data", "spatial", "river_lee.gpkg"), quiet = TRUE)
+suir <- st_read(here::here("data", "spatial", "river_suir.gpkg"), quiet = TRUE)
 
 area <- st_make_valid(st_as_sf(area))
 barrier <- st_make_valid(barrier) |> st_transform(st_crs(area))
 shannon <- st_make_valid(shannon) |> st_transform(st_crs(area))
+lee <- st_make_valid(lee) |> st_transform(st_crs(area))
+suir <- st_make_valid(suir) |> st_transform(st_crs(area))
 
-## Extend the original marine domain into the Shannon Estuary
-area <- st_union(area, shannon) |> st_make_valid()
+## Reproduce the current QMD model domain: Shannon, Lee and Suir.
+estuary_water <- dplyr::bind_rows(
+  st_as_sf(shannon), st_as_sf(lee), st_as_sf(suir)
+) |> st_make_valid() |> st_union() |> st_make_valid()
+area <- st_union(area, estuary_water) |> st_make_valid()
 
 area_km <- st_transform(area, kmproj)
 barrier_km <- st_transform(barrier, kmproj)
@@ -641,27 +652,24 @@ for (const in names(db_st_km)) {
     "predictions...\n"
   )
   
-  prediction_file <- here::here(
-    "rds",
-    sprintf(
-      "tide-models-st-PRED-FIXED-%s-%s.rds",
-      const,
-      prediction_model
+  ## Revised features MUST use the corrected full prediction models.
+  ## These contain exact posterior 0.025 and 0.975 quantiles.
+  if (const %in% revised_features) {
+    prediction_file <- here::here(
+      "rds", "revised-predictions",
+      sprintf("%s-m1st-prediction-model.rds", const)
     )
-  )
+  } else {
+    prediction_file <- here::here(
+      "rds",
+      sprintf("tide-models-st-PRED-FIXED-%s-%s.rds",
+              const, prediction_model)
+    )
+  }
+  message("Prediction source [", const, "]: ", prediction_file)
   
   if (!file.exists(prediction_file)) {
-    warning(
-      sprintf(
-        "Prediction model not found for %s: %s",
-        const,
-        prediction_file
-      )
-    )
-    
-    df_pred[[const]] <- NULL
-    
-    next
+    stop("Required prediction model not found for ", const, ": ", prediction_file)
   }
   
   
@@ -772,6 +780,46 @@ for (const in names(db_st_km)) {
     length(pred_q975_i) == nrow(expd_grid)
   )
   
+  if (const %in% revised_features) {
+    med_sd <- median(pred_sd_i, na.rm = TRUE)
+    message(const, " REVISED median SD: ", signif(med_sd, 5), " m")
+    if (!is.finite(med_sd) ||
+        abs(med_sd - revised_sd_expected[[const]]) > 0.05) {
+      stop("Revised ", const, " SD check failed: median=", med_sd,
+           "; expected approximately ", revised_sd_expected[[const]])
+    }
+    ## Cross-check against compact revised predictions when available.
+    compact_candidates <- here::here(
+      "rds", "revised-predictions",
+      paste0(const, c("-revised-predictions.rds", "-new-predictions.rds"))
+    )
+    compact_available <- compact_candidates[file.exists(compact_candidates)]
+    if (length(compact_available)) {
+      compact <- readRDS(compact_available[1])
+      if (!all(c("X", "Y", "year_idx", "mean", "sd") %in% names(compact))) {
+        stop("Compact revised file missing required columns: ", compact_available[1])
+      }
+      if (nrow(compact) != nrow(expd_grid)) {
+        stop("Compact revised file has different prediction count for ", const)
+      }
+      ## Check coordinates and means/SDs at dispersed deterministic positions.
+      check_rows <- unique(round(seq(1, nrow(compact), length.out = 1000)))
+      check_keys <- isTRUE(all.equal(
+        as.matrix(compact[check_rows, c("X", "Y", "year_idx")]),
+        as.matrix(expd_grid[check_rows, c("X", "Y", "year_idx")]),
+        tolerance = 1e-6, check.attributes = FALSE
+      ))
+      check_mean <- max(abs(compact$mean[check_rows] - pred_mean_i[check_rows]), na.rm = TRUE)
+      check_sd <- max(abs(compact$sd[check_rows] - pred_sd_i[check_rows]), na.rm = TRUE)
+      if (!check_keys || !is.finite(check_mean) || !is.finite(check_sd) ||
+          check_mean > 1e-4 || check_sd > 1e-4) {
+        stop("Revised full prediction model does not match compact predictions for ",
+             const, ". Check the saved model/grid/index ordering.")
+      }
+      rm(compact)
+    }
+  }
+  
   
   ## ---------------------------------------------------------------------------
   ## Attach predictions to their actual coordinates
@@ -821,9 +869,7 @@ for (const in names(db_st_km)) {
     idx.pred.i
   )
   
-  gc(
-    verbose = FALSE
-  )
+  invisible(gc(verbose = FALSE))
 }
 
 

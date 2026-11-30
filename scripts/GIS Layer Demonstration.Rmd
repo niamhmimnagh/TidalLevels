@@ -18,6 +18,30 @@ theme_set(theme_bw() + theme(legend.position = "right", legend.direction = "vert
 
 gpkg_file <- here::here("outputs", "gis", "MI_OPW_tidal_analysis_v2.gpkg")
 
+# Check the three revised features before producing any maps.
+# Query only the SD field to avoid loading millions of geometries.
+revised_sd_expected <- c(HAT = 0.218, MHWS = 0.225, LAT = 0.220)
+for (feature in names(revised_sd_expected)) {
+  lyr <- paste0("pred_", feature)
+  if (!(lyr %in% sf::st_layers(gpkg_file)$name)) {
+    stop("Missing prediction layer: ", lyr)
+  }
+  x <- sf::st_read(
+    gpkg_file,
+    query = paste0('SELECT sd FROM "', lyr, '"'),
+    quiet = TRUE
+  )
+  med <- median(x$sd, na.rm = TRUE)
+  message(feature, " GeoPackage median SD: ", round(med, 4), " m")
+  if (!is.finite(med) ||
+      abs(med - revised_sd_expected[[feature]]) > 0.05) {
+    stop("The GeoPackage contains incorrect/stale ", feature,
+         " predictions. Re-run OPW_GIS_Export_REVISED.R first.")
+  }
+  rm(x)
+  invisible(gc(verbose = FALSE))
+}
+
 if (!file.exists(gpkg_file)) {
   stop(paste0("GeoPackage not found at: ", gpkg_file, "\nRun the GIS export script first."))
 }
@@ -29,7 +53,7 @@ This notebook demonstrates the GIS layers produced from the MI/OPW tidal analysi
 
 The GeoPackage contains station locations, station-level tidal-feature estimates, and separate spatio-temporal prediction layers for HAT, MHWS, MHWN, MSL, MLWN, MLWS and LAT.
 
-The prediction layers contain posterior mean estimates, posterior standard deviations and 95% credible intervals for every prediction location and year.
+The prediction layers contain posterior means, standard deviations and exact INLA 95% posterior credible intervals for each location and year. HAT, MHWS and LAT use the revised prediction models; the remaining four features use the unchanged models.
 
 # GeoPackage contents
 
@@ -440,7 +464,7 @@ prediction_summary <- map_dfr(prediction_layer_names, \(layer_name) {
       mutate(tidal_feature = str_remove(layer_name, "^pred_"), .before = 1)
 
     rm(x)
-    gc(verbose = FALSE)
+    invisible(gc(verbose = FALSE))
 
     out
   }
