@@ -16,7 +16,7 @@ library(knitr)
 
 theme_set(theme_bw() + theme(legend.position = "right", legend.direction = "vertical"))
 
-gpkg_file <- here::here("outputs", "gis", "MI_OPW_tidal_analysis_v2.gpkg")
+gpkg_file <- here::here("outputs", "gis", "MI_OPW_tidal_analysis.gpkg")
 
 # Check the three revised features before producing any maps.
 # Query only the SD field to avoid loading millions of geometries.
